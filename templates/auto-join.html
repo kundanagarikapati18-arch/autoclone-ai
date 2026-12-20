@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Meeting Assistant — AutoClone AI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div id="acNavbarMount"></div>
+
+  <main class="container py-4">
+    <div class="text-center mb-3">
+      <h1 class="ac-page-title mb-1">🤖 Live Meeting Assistant</h1>
+      <p class="text-muted mb-0">Real-time speech recognition, speaker labeling, DB-backed keyword voice responses, and automatic draft saving.</p>
+    </div>
+
+    <!-- Setup Screen -->
+    <div id="setupScreen">
+      <div class="ac-card p-4 mx-auto" style="max-width:600px;">
+        <div id="alertBox" class="alert d-none mb-3"></div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Meeting Title</label>
+          <input type="text" id="meetingTitle" class="form-control" placeholder="e.g. Weekly Team Sync" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Meeting Link <span class="text-muted fw-normal">(optional — Google Meet, Zoom, Teams)</span></label>
+          <input type="url" id="meetingLink" class="form-control" placeholder="https://meet.google.com/xxx  or  https://zoom.us/j/xxx" />
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Speech Language</label>
+            <select id="speechLang" class="form-select">
+              <option value="en-US" selected>English (US)</option>
+              <option value="en-IN">English (India)</option>
+              <option value="en-GB">English (UK)</option>
+              <option value="hi-IN">Hindi</option>
+              <option value="te-IN">Telugu</option>
+              <option value="ta-IN">Tamil</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">AI Bot Voice</label>
+            <select id="voiceSelect" class="form-select"></select>
+          </div>
+        </div>
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="autoVoiceToggle" checked />
+          <label class="form-check-label small" for="autoVoiceToggle">Enable automatic Text-to-Speech responses on keyword detection</label>
+        </div>
+        <button class="btn btn-primary w-100 fw-bold py-2" onclick="startMeeting()">
+          🚀 Start Live Meeting + AI Assistant
+        </button>
+      </div>
+    </div>
+
+    <!-- Dashboard Screen -->
+    <div id="meetingDashboard" style="display:none;">
+      <!-- Status bar -->
+      <div class="ac-card p-3 mb-3 d-flex align-items-center gap-3 flex-wrap">
+        <div class="status-dot inactive" id="statusDot"></div>
+        <span id="statusText" class="fw-semibold small">Starting…</span>
+        <span id="autosaveBadge" class="badge bg-light text-dark border small">Auto-save ready</span>
+        <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+          <span id="timerDisplay" class="fw-bold font-monospace">00:00</span>
+          <a id="meetingLinkBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success fw-semibold" style="display:none;">🔗 Open Meeting</a>
+          <button class="btn btn-sm btn-warning fw-semibold" onclick="toggleMic()" id="micBtn">🎙️ Mute</button>
+          <button class="btn btn-sm btn-danger fw-semibold" onclick="endMeeting()" id="endBtn">⏹ End &amp; Save</button>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- Transcript Panel -->
+        <div class="ac-card p-3">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="panel-title mb-0">🎙️ Live Transcript</div>
+            <div class="d-flex align-items-center gap-1">
+              <span class="small text-muted">Active Speaker:</span>
+              <input type="text" id="activeSpeaker" class="form-control form-control-sm" style="width:130px;" value="Speaker 1" />
+            </div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap mb-2" id="speakerLegend"></div>
+          <div id="transcriptFeed"><span class="text-muted small">Waiting for speech…</span></div>
+          <div id="interimBox" class="small text-muted fst-italic mt-1" style="min-height:20px;"></div>
+          <!-- Manual transcript entry fallback -->
+          <div class="input-group input-group-sm mt-2">
+            <input type="text" id="manualLineInput" class="form-control" placeholder="Type a transcript line manually (or press Enter)…" />
+            <button class="btn btn-outline-secondary" onclick="addManualTranscript()">Add Line</button>
+          </div>
+        </div>
+
+        <!-- Bot Response + Controls -->
+        <div class="d-flex flex-column gap-3">
+          <div class="ac-card p-3">
+            <div class="panel-title">🤖 Intelligent AI Response (TTS)</div>
+            <div id="botResponseBox" class="p-3 rounded border" style="background:#f0fdf4;border-color:#bbf7d0!important;min-height:70px;">
+              <span class="text-muted small">Listening for database keyword triggers…</span>
+            </div>
+            <div class="input-group input-group-sm mt-3">
+              <input type="text" id="manualInput" class="form-control" placeholder="Make the AI bot speak a custom message…" />
+              <button class="btn btn-outline-primary" onclick="manualSpeak()">🔊 Speak</button>
+              <button class="btn btn-outline-dark" onclick="AC.stopSpeaking()">Stop</button>
+            </div>
+          </div>
+
+          <div class="ac-card p-3">
+            <div class="panel-title d-flex justify-content-between">
+              <span>🔑 Keywords Detected</span>
+              <a href="/keywords" target="_blank" class="small text-decoration-none">Manage Rules →</a>
+            </div>
+            <div id="keywordsList" class="small"><span class="text-muted">No keywords yet…</span></div>
+          </div>
+
+          <div class="ac-card p-3">
+            <div class="panel-title">📌 Live Action Items <span id="actionCount" class="badge text-bg-primary ms-1">0</span></div>
+            <div id="actionsList" style="max-height:190px;overflow-y:auto;">
+              <span class="text-muted small">Actions detected automatically…</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary Panel -->
+        <div class="ac-card p-3 panel-full" id="summaryPanel" style="display:none;">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="panel-title mb-0">🧠 AI Meeting Summary</div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-sm btn-outline-primary" onclick="listenSummary()">🔊 Listen Summary</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="copySummary()">📋 Copy</button>
+              <a id="exportLiveTxt" class="btn btn-sm btn-outline-dark d-none" href="#">⬇ TXT</a>
+              <a id="exportLiveMd" class="btn btn-sm btn-outline-dark d-none" href="#">⬇ MD</a>
+              <a href="/history" class="btn btn-sm btn-success">📂 View History</a>
+            </div>
+          </div>
+          <div id="summaryBox" class="ac-summary-box"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="ac-footer">&copy; 2026 AutoClone AI | Vignan's Institute of Management and Technology for Women</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+    AC.renderNavbar('/auto-join');
+    const esc = AC.escHtml;
+
+    let isMuted = false;
+    let meetingActive = false;
+    let startTime = null;
+    let timerInterval = null;
+    let autosaveInterval = null;
+    let draftMeetingId = null;
+    let lastSavedCount = 0;
+    let lastResponseTime = 0;
+    let transcriptLines = [];
+    let actionItems = [];
+    let keywordsFound = {};
+    let keywordRules = [];
+    let voices = [];
+    let speakerColors = {};
+    let speakerIndex = 0;
+    let recognition = null;
+    let savedSummary = '';
+
+    const SPEAKER_CLASSES = ['speaker-a', 'speaker-b', 'speaker-c', 'speaker-d'];
+    const SPEAKER_COLORS = ['#3b82f6', '#22c55e', '#a855f7', '#f97316'];
+
+    const ACTION_PATTERNS = [
+      /\bi will\b/i, /\bi'll\b/i, /\bwe need to\b/i, /\bwe should\b/i,
+      /\bplease\b/i, /\bcan you\b/i, /\bcould you\b/i, /\bmake sure to\b/i,
+      /\bfollow.?up\b/i, /\baction item\b/i, /\btodo\b/i, /\bassign\b/i, /\bdeadline\b/i,
+    ];
+
+    // Load active keyword rules from database
+    async function loadKeywordRules() {
+      try {
+        const res = await fetch('/api/keywords?active=1');
+        const data = await res.json();
+        keywordRules = (data.keywords || []).sort((a, b) => b.keyword.length - a.keyword.length);
+      } catch (_) {
+        keywordRules = [];
+      }
+    }
+    loadKeywordRules();
+
+    // Load browser TTS voices
+    function loadVoices() {
+      voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+      const sel = document.getElementById('voiceSelect');
+      sel.innerHTML = '';
+      if (!voices.length) {
+        sel.innerHTML = '<option value="-1">Default / Server gTTS Voice</option>';
+        return;
+      }
+      voices.forEach((v, i) => {
+        const o = document.createElement('option');
+        o.value = i;
+        o.textContent = `${v.name} (${v.lang})`;
+        sel.appendChild(o);
+      });
+      const eng = voices.findIndex((v) => v.lang.startsWith('en'));
+      if (eng >= 0) sel.value = eng;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+    loadVoices();
+
+    function botSpeak(text) {
+      document.getElementById('botResponseBox').innerHTML = `<strong>🤖 AutoClone AI:</strong> ${esc(text)}`;
+      addTranscriptLine('🤖 Bot', text, true);
+      const voiceEnabled = document.getElementById('autoVoiceToggle')?.checked;
+      if (!voiceEnabled) return;
+      const idx = Number(document.getElementById('voiceSelect')?.value ?? -1);
+      const selectedVoice = idx >= 0 ? voices[idx] : null;
+      AC.speakText(text, {
+        lang: document.getElementById('speechLang').value || 'en-US',
+        voice: selectedVoice,
+        preferServer: !selectedVoice && voices.length === 0,
+      });
+    }
+
+    function manualSpeak() {
+      const val = document.getElementById('manualInput').value.trim();
+      if (!val) return;
+      const prev = document.getElementById('autoVoiceToggle').checked;
+      document.getElementById('autoVoiceToggle').checked = true;
+      botSpeak(val);
+      document.getElementById('autoVoiceToggle').checked = prev;
+      document.getElementById('manualInput').value = '';
+    }
+
+    function getSpeakerClass(name) {
+      if (speakerColors[name] === undefined) {
+        speakerColors[name] = speakerIndex % SPEAKER_CLASSES.length;
+        speakerIndex++;
+        document.getElementById('speakerLegend').innerHTML = Object.entries(speakerColors)
+          .map(
+            ([n, idx]) =>
+              `<span class="small"><span class="legend-dot" style="background:${SPEAKER_COLORS[idx]};"></span>${esc(n)}</span>`
+          )
+          .join('');
+      }
+      return SPEAKER_CLASSES[speakerColors[name]];
+    }
+
+    function addTranscriptLine(speaker, text, isBot = false) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      const time = new Date().toTimeString().slice(0, 8);
+      transcriptLines.push({ time, speaker, text: clean, isBot });
+
+      const feed = document.getElementById('transcriptFeed');
+      if (feed.querySelector('.text-muted')) feed.innerHTML = '';
+
+      const div = document.createElement('div');
+      div.className = 't-line ' + (isBot ? 'bot-line' : getSpeakerClass(speaker));
+      div.innerHTML = `<span class="t-time">${time}</span><strong>${esc(speaker)}:</strong> ${esc(clean)}`;
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function addManualTranscript() {
+      const input = document.getElementById('manualLineInput');
+      const val = input.value.trim();
+      if (!val) return;
+      const speaker = document.getElementById('activeSpeaker').value.trim() || 'Speaker 1';
+      addTranscriptLine(speaker, val, false);
+      detectKeywordsAndActions(val);
+      input.value = '';
+    }
+    document.getElementById('manualLineInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addManualTranscript();
+    });
+
+    function detectKeywordsAndActions(text) {
+      const lower = text.toLowerCase();
+      const now = Date.now();
+
+      for (const rule of keywordRules) {
+        const kw = (rule.keyword || '').toLowerCase();
+        if (!kw) continue;
+        const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`\\b${escaped}\\b`, 'i');
+        if (regex.test(lower)) {
+          keywordsFound[kw] = (keywordsFound[kw] || 0) + 1;
+          updateKeywordsList();
+          if (now - lastResponseTime > 3500) {
+            lastResponseTime = now;
+            setTimeout(() => botSpeak(rule.response), 300);
+          }
+          break;
+        }
+      }
+
+      if (ACTION_PATTERNS.some((p) => p.test(text))) {
+        const task = text.trim();
+        if (!actionItems.find((a) => a.task.slice(0, 50) === task.slice(0, 50))) {
+          actionItems.push({ task, time: new Date().toTimeString().slice(0, 8) });
+          updateActionsList();
+        }
+      }
+    }
+
+    function updateActionsList() {
+      document.getElementById('actionCount').textContent = actionItems.length;
+      const el = document.getElementById('actionsList');
+      if (!actionItems.length) {
+        el.innerHTML = '<span class="text-muted small">No actions yet…</span>';
+        return;
+      }
+      el.innerHTML = actionItems
+        .map(
+          (a) => `
+        <div class="p-2 mb-2 rounded bg-light border small">
+          <div>${esc(a.task.slice(0, 140))}</div>
+          <span class="badge text-bg-secondary mt-1">${a.time}</span>
+        </div>`
+        )
+        .join('');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function updateKeywordsList() {
+      const el = document.getElementById('keywordsList');
+      const keys = Object.keys(keywordsFound);
+      if (!keys.length) {
+        el.innerHTML = '<span class="text-muted">No keywords yet…</span>';
+        return;
+      }
+      el.innerHTML = keys
+        .map((k) => `<span class="badge text-bg-info me-1 mb-1">${esc(k)} ×${keywordsFound[k]}</span>`)
+        .join('');
+    }
+
+    function getFullTranscript() {
+      return transcriptLines
+        .filter((l) => !l.isBot)
+        .map((l) => `${l.speaker}: ${l.text}`)
+        .join('\n');
+    }
+
+    function startTimer() {
+      startTime = new Date();
+      timerInterval = setInterval(() => {
+        const s = Math.floor((new Date() - startTime) / 1000);
+        const hrs = Math.floor(s / 3600);
+        const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const secs = String(s % 60).padStart(2, '0');
+        document.getElementById('timerDisplay').textContent = hrs > 0 ? `${hrs}:${mins}:${secs}` : `${mins}:${secs}`;
+      }, 1000);
+    }
+
+    async function saveDraft() {
+      const full = getFullTranscript();
+      const nonBotCount = transcriptLines.filter((l) => !l.isBot).length;
+      if (!full || nonBotCount === lastSavedCount) return;
+      try {
+        const res = await fetch('/api/live-draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            meeting_id: draftMeetingId,
+            title: document.getElementById('meetingTitle').value.trim() || 'Live Meeting',
+            meeting_link: document.getElementById('meetingLink').value.trim(),
+            duration: document.getElementById('timerDisplay').textContent,
+            transcript: full,
+            keywords: keywordsFound,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.meeting_id) {
+          draftMeetingId = data.meeting_id;
+          lastSavedCount = nonBotCount;
+          document.getElementById('autosaveBadge').textContent =
+            `Saved draft #${draftMeetingId} (${new Date().toTimeString().slice(0, 5)})`;
+        }
+      } catch (_) {}
+    }
+
+    function startBrowserTranscription() {
+      if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+        document.getElementById('statusText').textContent =
+          '⚠️ Browser speech API not supported (use Chrome/Edge) — manual input still works!';
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SR();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = document.getElementById('speechLang').value || 'en-US';
+
+      recognition.onstart = () => {
+        document.getElementById('statusText').textContent = 'Listening live via microphone';
+        document.getElementById('statusDot').classList.remove('inactive');
+      };
+
+      recognition.onresult = (event) => {
+        if (isMuted) return;
+        const speaker = document.getElementById('activeSpeaker').value.trim() || 'Speaker 1';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const text = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            addTranscriptLine(speaker, text.trim(), false);
+            detectKeywordsAndActions(text.trim());
+            document.getElementById('interimBox').textContent = '';
+          } else {
+            document.getElementById('interimBox').textContent = '💬 ' + text;
+          }
+        }
+      };
+
+      recognition.onerror = (e) => {
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        document.getElementById('statusText').textContent = '⚠️ Mic notice: ' + e.error;
+      };
+
+      recognition.onend = () => {
+        if (meetingActive && !isMuted) {
+          setTimeout(() => {
+            try {
+              recognition?.start();
+            } catch (_) {}
+          }, 250);
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch (_) {}
+    }
+
+    function toggleMic() {
+      isMuted = !isMuted;
+      const btn = document.getElementById('micBtn');
+      const dot = document.getElementById('statusDot');
+      if (isMuted) {
+        btn.textContent = '🔇 Unmute';
+        btn.className = 'btn btn-sm btn-secondary fw-semibold';
+        dot.classList.add('inactive');
+        document.getElementById('statusText').textContent = 'Microphone muted';
+        try { recognition?.stop(); } catch (_) {}
+      } else {
+        btn.textContent = '🎙️ Mute';
+        btn.className = 'btn btn-sm btn-warning fw-semibold';
+        dot.classList.remove('inactive');
+        document.getElementById('statusText').textContent = 'Listening live via microphone';
+        try { recognition?.start(); } catch (_) {}
+      }
+    }
+
+    async function startMeeting() {
+      await loadKeywordRules();
+      const link = document.getElementById('meetingLink').value.trim();
+      const btn = document.getElementById('meetingLinkBtn');
+      if (link) {
+        btn.href = link;
+        btn.style.display = 'inline-block';
+      }
+
+      document.getElementById('setupScreen').style.display = 'none';
+      document.getElementById('meetingDashboard').style.display = 'block';
+      meetingActive = true;
+      startTimer();
+      startBrowserTranscription();
+      autosaveInterval = setInterval(saveDraft, 15000);
+
+      setTimeout(() => {
+        botSpeak("Hello! I'm AutoClone AI. I'm listening, tracking keywords and action items, and saving your transcript automatically.");
+      }, 900);
+    }
+
+    async function endMeeting() {
+      meetingActive = false;
+      clearInterval(timerInterval);
+      clearInterval(autosaveInterval);
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+        recognition = null;
+      }
+      document.getElementById('statusDot').classList.add('inactive');
+      document.getElementById('micBtn').disabled = true;
+      document.getElementById('endBtn').disabled = true;
+      document.getElementById('statusText').textContent = '💾 Finalizing & saving to database…';
+
+      const fullTranscript = getFullTranscript();
+      const title =
+        document.getElementById('meetingTitle').value.trim() ||
+        'Live Meeting – ' + new Date().toLocaleString();
+      const duration = document.getElementById('timerDisplay').textContent;
+
+      if (!fullTranscript) {
+        document.getElementById('statusText').textContent = 'No speech captured — nothing saved.';
+        AC.showToast('No transcript lines captured to save.', 'warning');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/save-live', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            meeting_id: draftMeetingId,
+            transcript: fullTranscript,
+            title,
+            meeting_link: document.getElementById('meetingLink').value.trim(),
+            duration,
+            keywords: keywordsFound,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Save failed');
+
+        savedSummary = data.summary || '';
+        document.getElementById('summaryBox').textContent = savedSummary;
+        document.getElementById('summaryPanel').style.display = 'block';
+        document.getElementById('exportLiveTxt').href = `/api/meeting/${data.meeting_id}/export?format=txt`;
+        document.getElementById('exportLiveMd').href = `/api/meeting/${data.meeting_id}/export?format=md`;
+        document.getElementById('exportLiveTxt').classList.remove('d-none');
+        document.getElementById('exportLiveMd').classList.remove('d-none');
+        document.getElementById('summaryPanel').scrollIntoView({ behavior: 'smooth' });
+        document.getElementById('statusText').textContent =
+          `✅ Saved Meeting #${data.meeting_id} (${data.actions?.length || 0} actions extracted)`;
+        document.getElementById('autosaveBadge').textContent = 'Finalized';
+        AC.showToast('Meeting saved with AI summary & actions!', 'success');
+        botSpeak('Meeting ended. Your transcript and AI summary have been saved to the database.');
+      } catch (err) {
+        document.getElementById('statusText').textContent = '❌ Save failed: ' + err.message;
+        AC.showToast(err.message, 'danger');
+      }
+    }
+
+    function listenSummary() { AC.speakText(savedSummary); }
+    function copySummary() {
+      navigator.clipboard.writeText(savedSummary).then(() => AC.showToast('Summary copied!', 'success'));
+    }
+  </script>
+</body>
+</html>

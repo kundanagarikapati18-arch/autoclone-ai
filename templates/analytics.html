@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics &amp; Logs — AutoClone AI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div id="acNavbarMount"></div>
+
+  <main class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+      <div>
+        <h1 class="ac-page-title mb-1">📊 Meeting Logs &amp; Analytics</h1>
+        <p class="text-muted mb-0">Live metrics, trends, keyword intelligence, action completion, and searchable system logs.</p>
+      </div>
+      <div class="d-flex gap-2 align-items-center">
+        <span id="dbBadge" class="ac-db-badge ac-db-sqlite">Database…</span>
+        <a href="/api/logs/export" class="btn btn-outline-secondary btn-sm">⬇ Export Logs CSV</a>
+      </div>
+    </div>
+
+    <div id="dbNotice" class="alert alert-light border small d-none mb-4"></div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="ac-kpi-card">
+          <div class="ac-kpi-label">Total Meetings</div>
+          <div class="ac-kpi-value" id="tMeetings">0</div>
+          <div class="ac-kpi-sub" id="tSplit">0 live · 0 upload</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="ac-kpi-card">
+          <div class="ac-kpi-label">Total Words</div>
+          <div class="ac-kpi-value" id="tWords">0</div>
+          <div class="ac-kpi-sub" id="tAvgWords">0 avg / meeting</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="ac-kpi-card">
+          <div class="ac-kpi-label">Action Items</div>
+          <div class="ac-kpi-value" id="tActions">0</div>
+          <div class="ac-kpi-sub" id="tActionsSub">0 done · 0 pending</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="ac-kpi-card">
+          <div class="ac-kpi-label">Keywords Triggered</div>
+          <div class="ac-kpi-value" id="tKwHits">0</div>
+          <div class="ac-kpi-sub" id="tDuration">Total duration: 00:00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-8">
+        <div class="ac-card p-3 h-100">
+          <h6 class="fw-bold mb-3">Meetings Activity (Last 14 Days)</h6>
+          <div style="height:240px;"><canvas id="timelineChart"></canvas></div>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="ac-card p-3 h-100">
+          <h6 class="fw-bold mb-3">Live vs Uploaded</h6>
+          <div style="height:240px;"><canvas id="sourceChart"></canvas></div>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="ac-card p-3 h-100">
+          <h6 class="fw-bold mb-3">Top Detected Keywords</h6>
+          <div style="height:230px;"><canvas id="keywordChart"></canvas></div>
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <div class="ac-card p-3 h-100">
+          <h6 class="fw-bold mb-3">Action Items Status</h6>
+          <div style="height:230px;"><canvas id="actionChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Logs Table -->
+    <div class="ac-card p-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h6 class="fw-bold mb-0">System &amp; Meeting Logs (<span id="logCount">0</span>)</h6>
+        <div class="d-flex gap-2 flex-wrap">
+          <select id="logLevelFilter" class="form-select form-select-sm" style="width:130px;" onchange="loadLogs()">
+            <option value="">All levels</option>
+            <option value="info">info</option>
+            <option value="success">success</option>
+            <option value="warning">warning</option>
+            <option value="error">error</option>
+          </select>
+          <input id="logSearch" class="form-control form-control-sm" style="width:220px;" placeholder="Filter log messages…" />
+          <button class="btn btn-sm btn-outline-primary" onclick="loadLogs()">Refresh</button>
+        </div>
+      </div>
+      <div class="table-responsive" style="max-height:420px;overflow-y:auto;">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light sticky-top">
+            <tr>
+              <th>Timestamp</th>
+              <th>Level</th>
+              <th>Event</th>
+              <th>Meeting</th>
+              <th>Message</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody">
+            <tr><td colspan="5" class="text-center text-muted py-4">Loading logs…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <footer class="ac-footer">&copy; 2026 AutoClone AI | Vignan's Institute of Management and Technology for Women</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+    AC.renderNavbar('/analytics');
+    const esc = AC.escHtml;
+    let charts = {};
+
+    function renderChart(id, config) {
+      if (charts[id]) charts[id].destroy();
+      const ctx = document.getElementById(id).getContext('2d');
+      charts[id] = new Chart(ctx, config);
+    }
+
+    async function loadAnalytics() {
+      const res = await fetch('/api/analytics');
+      const data = await res.json();
+      const t = data.totals || {};
+
+      document.getElementById('tMeetings').textContent = t.meetings ?? 0;
+      document.getElementById('tSplit').textContent = `${t.live_meetings ?? 0} live · ${t.uploaded_meetings ?? 0} upload`;
+      document.getElementById('tWords').textContent = (t.total_words ?? 0).toLocaleString();
+      document.getElementById('tAvgWords').textContent = `${(t.avg_words_per_meeting ?? 0).toLocaleString()} avg / meeting`;
+      document.getElementById('tActions').textContent = t.action_items ?? 0;
+      document.getElementById('tActionsSub').textContent = `${t.actions_done ?? 0} done · ${t.actions_pending ?? 0} pending (${t.action_completion_rate ?? 0}%)`;
+      document.getElementById('tKwHits').textContent = t.keyword_hits ?? 0;
+      document.getElementById('tDuration').textContent = `Total duration: ${t.total_duration || '00:00'}`;
+
+      const badge = document.getElementById('dbBadge');
+      if (data.connected_to_postgres) {
+        badge.className = 'ac-db-badge ac-db-pg';
+        badge.textContent = '● Supabase PostgreSQL';
+      } else {
+        badge.className = 'ac-db-badge ac-db-sqlite';
+        badge.textContent = '● SQLite Fallback';
+      }
+      const notice = document.getElementById('dbNotice');
+      notice.textContent = data.db_note || '';
+      notice.classList.remove('d-none');
+
+      // Timeline
+      const tl = data.timeline || [];
+      renderChart('timelineChart', {
+        type: 'line',
+        data: {
+          labels: tl.map((d) => d.date.slice(5)),
+          datasets: [{
+            label: 'Meetings',
+            data: tl.map((d) => d.count),
+            borderColor: '#0056d6',
+            backgroundColor: 'rgba(0,86,214,0.12)',
+            tension: 0.35,
+            fill: true,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        },
+      });
+
+      // Source
+      renderChart('sourceChart', {
+        type: 'doughnut',
+        data: {
+          labels: ['Live Meetings', 'Uploaded Audio'],
+          datasets: [{
+            data: [t.live_meetings ?? 0, t.uploaded_meetings ?? 0],
+            backgroundColor: ['#0056d6', '#16a34a'],
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+
+      // Keywords
+      const kws = data.top_keywords || [];
+      renderChart('keywordChart', {
+        type: 'bar',
+        data: {
+          labels: kws.length ? kws.map((k) => k.keyword) : ['No data'],
+          datasets: [{
+            label: 'Detections',
+            data: kws.length ? kws.map((k) => k.count) : [0],
+            backgroundColor: '#0ea5e9',
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        },
+      });
+
+      // Actions
+      renderChart('actionChart', {
+        type: 'doughnut',
+        data: {
+          labels: ['Completed', 'Pending'],
+          datasets: [{
+            data: [t.actions_done ?? 0, t.actions_pending ?? 0],
+            backgroundColor: ['#22c55e', '#f59e0b'],
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    }
+
+    function levelBadge(level) {
+      if (level === 'success') return 'text-bg-success';
+      if (level === 'warning') return 'text-bg-warning';
+      if (level === 'error') return 'text-bg-danger';
+      return 'text-bg-secondary';
+    }
+
+    async function loadLogs() {
+      const level = document.getElementById('logLevelFilter').value;
+      const q = document.getElementById('logSearch').value.trim();
+      const params = new URLSearchParams();
+      if (level) params.set('level', level);
+      if (q) params.set('q', q);
+
+      const res = await fetch('/api/logs?' + params.toString());
+      const data = await res.json();
+      const logs = data.logs || [];
+      document.getElementById('logCount').textContent = logs.length;
+      const tbody = document.getElementById('logsTableBody');
+      if (!logs.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No logs recorded yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = logs
+        .map(
+          (l) => `
+        <tr>
+          <td class="small text-muted text-nowrap font-monospace">${esc(AC.formatDate(l.created_at))}</td>
+          <td><span class="badge ${levelBadge(l.level)}">${esc(l.level)}</span></td>
+          <td class="small fw-semibold">${esc(l.event_type)}</td>
+          <td class="small">${l.meeting_id ? '#' + l.meeting_id : '—'}</td>
+          <td class="small">${esc(l.message)}</td>
+        </tr>`
+        )
+        .join('');
+    }
+
+    let logSearchTimer = null;
+    document.getElementById('logSearch').addEventListener('input', () => {
+      clearTimeout(logSearchTimer);
+      logSearchTimer = setTimeout(loadLogs, 250);
+    });
+
+    loadAnalytics();
+    loadLogs();
+  </script>
+</body>
+</html>

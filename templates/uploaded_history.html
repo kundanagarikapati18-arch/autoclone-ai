@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uploaded Recordings History — AutoClone AI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div id="acNavbarMount"></div>
+
+  <main class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+      <div>
+        <h1 class="ac-page-title mb-1">📁 Uploaded History</h1>
+        <p class="text-muted mb-0">Browse, play back, export, and manage recorded meeting audio processed with Whisper.</p>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="/upload" class="btn btn-success btn-sm">+ Upload New Recording</a>
+        <a href="/history" class="btn btn-outline-secondary btn-sm">All History</a>
+      </div>
+    </div>
+
+    <div class="ac-card p-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="fw-semibold small text-muted">Showing <span id="meetingCount">0</span> uploaded recording(s)</div>
+        <input type="text" id="historySearch" class="form-control form-control-sm" style="max-width:300px;" placeholder="Search uploaded meetings…" />
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th><th>Title</th><th>Source</th><th>Date</th><th>Duration</th><th>Actions</th><th class="text-end">Manage</th>
+            </tr>
+          </thead>
+          <tbody id="meetingTableBody">
+            <tr><td colspan="7" class="text-center text-muted py-4">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-bold" id="modalTitle">Meeting Details</h5>
+            <div class="small text-muted" id="modalMeta"></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="modalAudioWrap" class="mb-3 p-2 bg-light rounded border d-none">
+            <div class="small fw-semibold mb-1">🎧 Original Recording</div>
+            <audio id="modalAudioPlayer" controls class="w-100"></audio>
+          </div>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <ul class="nav nav-tabs mb-0">
+              <li class="nav-item"><button class="nav-link active" data-mtab="transcript">📄 Transcript</button></li>
+              <li class="nav-item"><button class="nav-link" data-mtab="summary">🧠 Summary</button></li>
+              <li class="nav-item"><button class="nav-link" data-mtab="actions">📌 Action Items</button></li>
+              <li class="nav-item"><button class="nav-link" data-mtab="keywords">🔑 Keywords</button></li>
+              <li class="nav-item"><button class="nav-link" data-mtab="logs">📊 Logs</button></li>
+            </ul>
+            <div class="d-flex gap-1">
+              <button class="btn btn-sm btn-outline-primary" id="ttsSummaryBtn">🔊 Listen Summary</button>
+              <button class="btn btn-sm btn-outline-secondary" id="ttsTranscriptBtn">🔊 Read Transcript</button>
+              <button class="btn btn-sm btn-outline-dark" id="ttsStopBtn">⏹ Stop</button>
+            </div>
+          </div>
+          <div id="mtab-transcript"><pre id="modalTranscript" class="ac-pre-box"></pre></div>
+          <div id="mtab-summary" class="d-none"><div id="modalSummary" class="ac-summary-box"></div></div>
+          <div id="mtab-actions" class="d-none">
+            <div id="modalActions"></div>
+            <form id="addActionForm" class="row g-2 mt-3 pt-3 border-top">
+              <div class="col-md-6"><input id="newActionTask" class="form-control form-control-sm" placeholder="Add new action item…" required /></div>
+              <div class="col-md-3"><input id="newActionOwner" class="form-control form-control-sm" placeholder="Owner" /></div>
+              <div class="col-md-2"><input id="newActionDue" class="form-control form-control-sm" placeholder="Due date" /></div>
+              <div class="col-md-1"><button class="btn btn-sm btn-primary w-100">+</button></div>
+            </form>
+          </div>
+          <div id="mtab-keywords" class="d-none"><div id="modalKeywords" class="p-2"></div></div>
+          <div id="mtab-logs" class="d-none"><div id="modalLogs" class="p-2"></div></div>
+        </div>
+        <div class="modal-footer justify-content-between">
+          <div class="d-flex gap-2">
+            <a id="exportTxtBtn" class="btn btn-sm btn-outline-secondary" href="#">⬇ TXT</a>
+            <a id="exportMdBtn" class="btn btn-sm btn-outline-secondary" href="#">⬇ Markdown</a>
+            <a id="exportJsonBtn" class="btn btn-sm btn-outline-secondary" href="#">⬇ JSON</a>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="ac-footer">&copy; 2026 AutoClone AI | Vignan's Institute of Management and Technology for Women</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/history.js"></script>
+  <script>
+    AC.renderNavbar('/history');
+    initHistoryPage({ defaultSource: 'upload', heading: 'Uploaded History' });
+  </script>
+</body>
+</html>

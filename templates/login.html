@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — AutoClone AI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div id="acNavbarMount"></div>
+
+  <main class="container py-5">
+    <div class="text-center mb-4">
+      <img src="/static/logo.png" alt="Logo" class="ac-logo mb-2" />
+      <h2 class="ac-institute-title">Vignan's Institute of Management and Technology for Women</h2>
+    </div>
+
+    <div class="ac-card p-4 mx-auto" style="max-width:420px;">
+      <h3 class="fw-bold text-center mb-3" style="color:#003366;">Login</h3>
+      <div id="alertBox" class="alert d-none"></div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Username or Email</label>
+        <input type="text" class="form-control" id="username" placeholder="Enter username or email" autocomplete="username" required />
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Password</label>
+        <input type="password" class="form-control" id="password" placeholder="Enter password" autocomplete="current-password" required />
+      </div>
+      <button class="btn btn-primary w-100 fw-semibold py-2" id="loginBtn" onclick="doLogin()">Login</button>
+      <div class="text-center mt-3 small">
+        Don't have an account? <a href="/signup" class="fw-semibold">Sign Up</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="ac-footer">&copy; 2026 AutoClone AI | Vignan's Institute of Management and Technology for Women</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+    AC.renderNavbar('/login');
+
+    async function doLogin() {
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const btn = document.getElementById('loginBtn');
+      if (!username || !password) return showAlert('Please fill in all fields.', 'warning');
+
+      btn.disabled = true;
+      btn.textContent = 'Logging in…';
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+        showAlert('✅ ' + data.message, 'success');
+        setTimeout(() => (window.location.href = '/'), 700);
+      } catch (err) {
+        showAlert('❌ ' + err.message, 'danger');
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    }
+
+    function showAlert(msg, type) {
+      const el = document.getElementById('alertBox');
+      el.className = `alert alert-${type}`;
+      el.textContent = msg;
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doLogin();
+    });
+  </script>
+</body>
+</html>

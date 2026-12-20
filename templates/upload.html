@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upload Audio — AutoClone AI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div id="acNavbarMount"></div>
+
+  <main class="container py-4">
+    <div class="text-center mb-4">
+      <h1 class="ac-page-title mb-1">📁 Upload &amp; Process Meeting Audio</h1>
+      <p class="text-muted mb-0">Upload recorded audio or video for Whisper transcription, AI summary, keyword analysis, action extraction, and voice playback.</p>
+    </div>
+
+    <div class="ac-card p-4 mx-auto" style="max-width:860px;">
+      <form id="uploadForm">
+        <div class="row g-3 mb-3">
+          <div class="col-md-8">
+            <label class="form-label fw-semibold">Meeting Title <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="text" id="meetingTitle" name="title" class="form-control" placeholder="e.g. Sprint Planning Recording" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Language</label>
+            <select name="language" id="langSelect" class="form-select">
+              <option value="auto" selected>Auto-detect</option>
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="te">Telugu</option>
+              <option value="ta">Tamil</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ac-dropzone mb-3" id="dropzone">
+          <div class="fs-2 mb-1">🎙️</div>
+          <div class="fw-semibold" id="dropLabel">Click or drag &amp; drop audio / video file here</div>
+          <div class="small text-muted mt-1">Supports MP3, WAV, MP4, M4A, OGG, WEBM, FLAC, AAC (max 100 MB)</div>
+          <input type="file" name="audio" id="audioFile" accept="audio/*,video/*" required class="d-none" />
+        </div>
+
+        <div id="previewWrap" class="mb-3 d-none p-2 bg-light rounded border">
+          <div class="small fw-semibold mb-1" id="previewName">Preview</div>
+          <audio id="localAudioPreview" controls class="w-100"></audio>
+        </div>
+
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+          <button type="submit" class="btn btn-success px-4 fw-semibold" id="transcribeBtn">
+            <span id="transcribeBtnText">🎙️ Transcribe &amp; Analyze</span>
+            <span id="transcribeSpinner" class="spinner-border spinner-border-sm ms-1 d-none" role="status"></span>
+          </button>
+          <span id="processingHint" class="small text-muted d-none">Whisper is processing audio — first run may take a moment…</span>
+        </div>
+      </form>
+
+      <div id="alertBox" class="alert mt-3 d-none"></div>
+
+      <!-- Results -->
+      <div id="resultSection" class="mt-4 d-none">
+        <hr />
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div>
+            <h5 class="fw-bold mb-0" id="resultTitle">Processed Results</h5>
+            <div class="small text-muted" id="resultMeta"></div>
+          </div>
+          <div class="d-flex gap-1 flex-wrap">
+            <button class="btn btn-sm btn-outline-primary" id="listenSummaryBtn">🔊 Listen Summary</button>
+            <button class="btn btn-sm btn-outline-secondary" id="stopTtsBtn">⏹ Stop</button>
+            <a id="exportTxtBtn" class="btn btn-sm btn-outline-dark" href="#">⬇ TXT</a>
+            <a id="exportMdBtn" class="btn btn-sm btn-outline-dark" href="#">⬇ MD</a>
+            <a href="/uploaded-history" class="btn btn-sm btn-success">📂 View History</a>
+          </div>
+        </div>
+
+        <ul class="nav nav-tabs" id="resultTabs">
+          <li class="nav-item"><button class="nav-link active" data-tab="transcript">📄 Transcript</button></li>
+          <li class="nav-item"><button class="nav-link" data-tab="summary">🧠 AI Summary</button></li>
+          <li class="nav-item"><button class="nav-link" data-tab="actions">📌 Action Items</button></li>
+          <li class="nav-item"><button class="nav-link" data-tab="keywords">🔑 Keywords</button></li>
+        </ul>
+
+        <div id="tab-transcript" class="tab-pane mt-3">
+          <pre id="transcriptBox" class="ac-pre-box"></pre>
+        </div>
+        <div id="tab-summary" class="tab-pane mt-3 d-none">
+          <div id="summaryBox" class="ac-summary-box"></div>
+        </div>
+        <div id="tab-actions" class="tab-pane mt-3 d-none">
+          <div id="actionsContainer"></div>
+        </div>
+        <div id="tab-keywords" class="tab-pane mt-3 d-none">
+          <div id="keywordsContainer"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="ac-footer">&copy; 2026 AutoClone AI | Vignan's Institute of Management and Technology for Women</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+    AC.renderNavbar('/upload');
+    const esc = AC.escHtml;
+    let lastSummary = '';
+
+    // Dropzone wiring
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('audioFile');
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) {
+        fileInput.files = e.dataTransfer.files;
+        showSelectedFile(e.dataTransfer.files[0]);
+      }
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) showSelectedFile(fileInput.files[0]);
+    });
+
+    function showSelectedFile(file) {
+      document.getElementById('dropLabel').textContent = `Selected: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+      const wrap = document.getElementById('previewWrap');
+      wrap.classList.remove('d-none');
+      document.getElementById('previewName').textContent = `🎧 Preview: ${file.name}`;
+      document.getElementById('localAudioPreview').src = URL.createObjectURL(file);
+    }
+
+    // Tabs
+    document.querySelectorAll('#resultTabs .nav-link').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#resultTabs .nav-link').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.add('d-none'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.remove('d-none');
+      });
+    });
+
+    // Submit form
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!fileInput.files.length) return showAlert('Please select an audio or video file.', 'warning');
+
+      const btn = document.getElementById('transcribeBtn');
+      const spinner = document.getElementById('transcribeSpinner');
+      const btnText = document.getElementById('transcribeBtnText');
+      const hint = document.getElementById('processingHint');
+
+      btn.disabled = true;
+      spinner.classList.remove('d-none');
+      hint.classList.remove('d-none');
+      btnText.textContent = 'Processing…';
+      document.getElementById('alertBox').className = 'alert mt-3 d-none';
+      document.getElementById('resultSection').classList.add('d-none');
+
+      const formData = new FormData(document.getElementById('uploadForm'));
+
+      try {
+        const res = await fetch('/api/transcribe', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Processing failed');
+
+        lastSummary = data.summary || '';
+        document.getElementById('resultTitle').textContent = data.title || 'Processed Results';
+        document.getElementById('resultMeta').textContent =
+          `Meeting #${data.meeting_id} saved · Duration: ${data.duration || '—'} · ${data.word_count || 0} words · Language: ${data.language || 'en'}`;
+        document.getElementById('transcriptBox').textContent = data.transcript || '(empty)';
+        document.getElementById('summaryBox').textContent = data.summary || 'Summary not available.';
+        document.getElementById('exportTxtBtn').href = `/api/meeting/${data.meeting_id}/export?format=txt`;
+        document.getElementById('exportMdBtn').href = `/api/meeting/${data.meeting_id}/export?format=md`;
+
+        // Action items
+        const actBox = document.getElementById('actionsContainer');
+        if (data.actions && data.actions.length) {
+          actBox.innerHTML = data.actions
+            .map(
+              (a) => `
+            <div class="ac-action-row">
+              <div class="flex-grow-1">
+                <div class="fw-semibold">${esc(a.task)}</div>
+                <div class="d-flex gap-2 mt-1 flex-wrap">
+                  <span class="badge text-bg-primary">👤 ${esc(a.owner || 'Team')}</span>
+                  ${a.due_date ? `<span class="badge text-bg-warning">📅 ${esc(a.due_date)}</span>` : ''}
+                </div>
+              </div>
+            </div>`
+            )
+            .join('');
+        } else {
+          actBox.innerHTML = '<p class="text-muted">No specific action items detected.</p>';
+        }
+
+        // Keywords
+        const kwBox = document.getElementById('keywordsContainer');
+        const matches = data.keyword_matches || [];
+        if (matches.length) {
+          kwBox.innerHTML = matches
+            .map(
+              (m) => `
+            <div class="p-2 mb-2 bg-light border rounded">
+              <span class="badge text-bg-info me-2">${esc(m.keyword)} ×${m.count}</span>
+              <span class="small text-muted">${esc(m.category)}</span>
+              <div class="small mt-1">🤖 ${esc(m.response)}</div>
+            </div>`
+            )
+            .join('');
+        } else {
+          kwBox.innerHTML = '<p class="text-muted">No trigger keywords detected.</p>';
+        }
+
+        document.getElementById('resultSection').classList.remove('d-none');
+        document.querySelector('[data-tab="transcript"]').click();
+        showAlert('✅ Transcription complete and saved automatically to your database!', 'success');
+      } catch (err) {
+        showAlert('❌ ' + err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add('d-none');
+        hint.classList.add('d-none');
+        btnText.textContent = '🎙️ Transcribe & Analyze';
+      }
+    });
+
+    document.getElementById('listenSummaryBtn').addEventListener('click', () => AC.speakText(lastSummary));
+    document.getElementById('stopTtsBtn').addEventListener('click', () => AC.stopSpeaking());
+
+    function showAlert(msg, type) {
+      const el = document.getElementById('alertBox');
+      el.className = `alert alert-${type} mt-3`;
+      el.textContent = msg;
+    }
+  </script>
+</body>
+</html>

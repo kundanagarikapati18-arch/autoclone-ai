@@ -1,0 +1,23 @@
+# Secrets & local environment
+.env
+*.env
+!.env.example
+
+# Local databases & uploads
+database.db
+database.db-journal
+database.db-wal
+database.db-shm
+uploads/*
+!uploads/.gitkeep
+audio_logs/
+*.log
+meeting_transcript.txt
+meeting_summary.txt
+temp.mp3
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
