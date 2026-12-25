@@ -491,19 +491,25 @@ def _seed_default_keywords():
             conn.execute(sql, (kw, resp, cat))
 
 
+DB_INIT_ERROR: Optional[str] = None
+
+
 def init_db():
     """Initialize schema and seed default keyword rules."""
+    global DB_INIT_ERROR
     if USE_POSTGRES:
         try:
             print(f"[DB] Connecting to PostgreSQL: {_sanitize_db_url(DB_URL)}")
             _init_postgres_schema()
             _seed_default_keywords()
+            DB_INIT_ERROR = None
             print(f"[DB] {DB_STATUS_NOTE}")
             return
         except Exception as e:
             err_msg = str(e)
+            DB_INIT_ERROR = err_msg
             print(f"[DB ERROR] PostgreSQL connection/init failed ({_sanitize_db_url(DB_URL)}): {err_msg}")
-            raise RuntimeError(f"PostgreSQL connection failed: {err_msg}") from e
+            return
 
     _init_sqlite_schema()
     _seed_default_keywords()
