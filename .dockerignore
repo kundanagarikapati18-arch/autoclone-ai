@@ -1,0 +1,17 @@
+.env
+*.env
+!.env.example
+.git
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+database.db
+database.db-*
+uploads/*
+!uploads/.gitkeep
+audio_logs/
+*.log
+meeting_transcript.txt
+meeting_summary.txt
+temp.mp3
