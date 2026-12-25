@@ -115,14 +115,15 @@ DB_URL = ""
 DB_ENGINE = "sqlite"
 DB_STATUS_NOTE = "Using local SQLite (database.db). Set DATABASE_URL in .env to connect Supabase PostgreSQL."
 
+DB_INIT_ERROR: Optional[str] = None
+
 if RAW_DATABASE_URL and RAW_DATABASE_URL.startswith(("postgres://", "postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://")):
     if not PSYCOPG_AVAILABLE:
         DB_STATUS_NOTE = (
             "DATABASE_URL is set, but 'psycopg[binary]' is not installed. "
             "Run: pip install \"psycopg[binary]\""
         )
-        if IS_VERCEL:
-            raise RuntimeError(DB_STATUS_NOTE)
+        DB_INIT_ERROR = DB_STATUS_NOTE
     else:
         USE_POSTGRES = True
         DB_URL = _normalize_pg_url(RAW_DATABASE_URL)
@@ -133,9 +134,9 @@ if RAW_DATABASE_URL and RAW_DATABASE_URL.startswith(("postgres://", "postgresql:
         else:
             DB_STATUS_NOTE = f"Connected to PostgreSQL ({_sanitize_db_url(DB_URL)})."
 elif IS_VERCEL:
-    raise RuntimeError(
-        "DATABASE_URL is missing or invalid on Vercel. Set DATABASE_URL to your Supabase PostgreSQL URI."
-    )
+    DB_ENGINE = "postgresql"
+    DB_STATUS_NOTE = "DATABASE_URL is missing or invalid on Vercel. Set DATABASE_URL to your Supabase PostgreSQL URI."
+    DB_INIT_ERROR = DB_STATUS_NOTE
 
 
 def utc_now_str() -> str:
@@ -489,9 +490,6 @@ def _seed_default_keywords():
                      "VALUES (?, ?, ?, 1)"
             )
             conn.execute(sql, (kw, resp, cat))
-
-
-DB_INIT_ERROR: Optional[str] = None
 
 
 def init_db():
