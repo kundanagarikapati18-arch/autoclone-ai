@@ -119,9 +119,46 @@ def _load_whisper():
         raise RuntimeError(f"Whisper could not be loaded: {e}")
 
 
+def _try_openai_whisper_api(filepath: str, language: Optional[str] = None) -> Optional[dict]:
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    data = {"model": "whisper-1"}
+    if language and language.strip().lower() not in ("auto", ""):
+        data["language"] = language.strip().lower().split("-")[0]
+    with open(filepath, "rb") as f:
+        res = requests.post(
+            "https://api.openai.com/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            data=data,
+            files={"file": (os.path.basename(filepath), f)},
+            timeout=120,
+        )
+    if not res.ok:
+        raise RuntimeError(f"OpenAI Whisper API error ({res.status_code}): {res.text[:200]}")
+    text = (res.json().get("text") or "").strip()
+    duration_sec = probe_audio_duration(filepath)
+    return {
+        "text": text,
+        "language": language or "en",
+        "duration_seconds": duration_sec,
+        "duration": format_duration(duration_sec),
+        "segments_count": 0,
+    }
+
+
 def transcribe_audio_file(filepath: str, language: Optional[str] = None) -> dict:
-    """Transcribe an audio/video file using Whisper (CPU-safe fp16=False)."""
-    model = _load_whisper()
+    """Transcribe an audio/video file using local Whisper, or OpenAI Whisper API if on Vercel."""
+    try:
+        model = _load_whisper()
+    except RuntimeError as local_err:
+        cloud_res = _try_openai_whisper_api(filepath, language=language)
+        if cloud_res is not None:
+            return cloud_res
+        raise RuntimeError(
+            f"{local_err}. On Vercel (250 MB limit), set OPENAI_API_KEY in Environment Variables for cloud audio transcription, "
+            "or use Live Meeting (/auto-join) which works in-browser."
+        )
     kwargs = {"fp16": False}
     if language and language.strip().lower() not in ("auto", ""):
         kwargs["language"] = language.strip().lower().split("-")[0]
