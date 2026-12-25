@@ -245,7 +245,9 @@ def api_health():
         "status": "ok" if db_info["ok"] else "degraded",
         "database": db_info,
         "whisper": whisper_info,
-        "llm_configured": bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("OPENAI_API_KEY")),
+        "llm_configured": bool(
+            db.get_env_ci("GEMINI_API_KEY", "OPENAI_API_KEY", "openai_api", "OPENAI_KEY")
+        ),
         "max_upload_mb": MAX_UPLOAD_MB,
     })
 

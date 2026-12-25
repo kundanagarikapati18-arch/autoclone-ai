@@ -119,8 +119,20 @@ def _load_whisper():
         raise RuntimeError(f"Whisper could not be loaded: {e}")
 
 
+def _get_openai_key() -> str:
+    for name in ("OPENAI_API_KEY", "openai_api", "OPENAI_KEY"):
+        val = os.environ.get(name)
+        if val and val.strip():
+            return val.strip().strip('"').strip("'")
+    lower_map = {k.lower(): v for k, v in os.environ.items() if v and v.strip()}
+    for name in ("openai_api_key", "openai_api", "openai_key"):
+        if name in lower_map:
+            return lower_map[name].strip().strip('"').strip("'")
+    return ""
+
+
 def _try_openai_whisper_api(filepath: str, language: Optional[str] = None) -> Optional[dict]:
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    api_key = _get_openai_key()
     if not api_key:
         return None
     data = {"model": "whisper-1"}
@@ -372,7 +384,7 @@ def _try_gemini_summary(transcript_text: str) -> Optional[str]:
 
 
 def _try_openai_summary(transcript_text: str) -> Optional[str]:
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    api_key = _get_openai_key()
     if not api_key:
         return None
     try:

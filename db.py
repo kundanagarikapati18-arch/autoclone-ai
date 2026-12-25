@@ -106,8 +106,22 @@ def _sanitize_db_url(url: str) -> str:
         return "postgresql://***"
 
 
-RAW_DATABASE_URL = os.environ.get("DATABASE_URL", "").strip().strip('"').strip("'")
-SQLITE_PATH = os.environ.get("SQLITE_DB_PATH", DEFAULT_SQLITE_PATH).strip() or DEFAULT_SQLITE_PATH
+def get_env_ci(*names: str, default: str = "") -> str:
+    """Case-insensitive environment variable lookup across candidate names."""
+    for name in names:
+        val = os.environ.get(name)
+        if val and val.strip():
+            return val.strip().strip('"').strip("'")
+    lower_map = {k.lower(): v for k, v in os.environ.items() if v and v.strip()}
+    for name in names:
+        val = lower_map.get(name.lower())
+        if val:
+            return val.strip().strip('"').strip("'")
+    return default
+
+
+RAW_DATABASE_URL = get_env_ci("DATABASE_URL", "SUPABASE_DB_URL")
+SQLITE_PATH = get_env_ci("SQLITE_DB_PATH", default=DEFAULT_SQLITE_PATH) or DEFAULT_SQLITE_PATH
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 
 USE_POSTGRES = False
