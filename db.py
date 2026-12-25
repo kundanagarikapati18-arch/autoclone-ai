@@ -70,9 +70,13 @@ DEFAULT_KEYWORDS = [
 
 
 def _normalize_pg_url(url: str) -> str:
-    url = url.strip()
+    url = url.strip().strip('"').strip("'")
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
+    elif url.startswith("postgresql+psycopg://"):
+        url = "postgresql://" + url[len("postgresql+psycopg://"):]
+    elif url.startswith("postgresql+psycopg2://"):
+        url = "postgresql://" + url[len("postgresql+psycopg2://"):]
 
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
@@ -83,36 +87,55 @@ def _normalize_pg_url(url: str) -> str:
     if not is_local and "sslmode" not in query:
         query["sslmode"] = "require"
 
-    # Keep query clean with connect_timeout
     if "connect_timeout" not in query:
         query["connect_timeout"] = "10"
 
     return urlunparse(parsed._replace(query=urlencode(query)))
 
 
-RAW_DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+def _sanitize_db_url(url: str) -> str:
+    """Return a safe-to-log representation of the DB URL without password."""
+    try:
+        parsed = urlparse(url)
+        user = parsed.username or "user"
+        host = parsed.hostname or "unknown"
+        port = f":{parsed.port}" if parsed.port else ""
+        path = parsed.path or "/postgres"
+        return f"{parsed.scheme}://{user}:***@{host}{port}{path}"
+    except Exception:
+        return "postgresql://***"
+
+
+RAW_DATABASE_URL = os.environ.get("DATABASE_URL", "").strip().strip('"').strip("'")
 SQLITE_PATH = os.environ.get("SQLITE_DB_PATH", DEFAULT_SQLITE_PATH).strip() or DEFAULT_SQLITE_PATH
+IS_VERCEL = bool(os.environ.get("VERCEL"))
 
 USE_POSTGRES = False
 DB_URL = ""
 DB_ENGINE = "sqlite"
 DB_STATUS_NOTE = "Using local SQLite (database.db). Set DATABASE_URL in .env to connect Supabase PostgreSQL."
 
-if RAW_DATABASE_URL and RAW_DATABASE_URL.startswith(("postgres://", "postgresql://")):
+if RAW_DATABASE_URL and RAW_DATABASE_URL.startswith(("postgres://", "postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://")):
     if not PSYCOPG_AVAILABLE:
         DB_STATUS_NOTE = (
             "DATABASE_URL is set, but 'psycopg[binary]' is not installed. "
-            "Falling back to SQLite. Run: pip install \"psycopg[binary]\""
+            "Run: pip install \"psycopg[binary]\""
         )
+        if IS_VERCEL:
+            raise RuntimeError(DB_STATUS_NOTE)
     else:
         USE_POSTGRES = True
         DB_URL = _normalize_pg_url(RAW_DATABASE_URL)
         DB_ENGINE = "postgresql"
         parsed_host = urlparse(DB_URL).hostname or "cloud"
         if "supabase" in parsed_host.lower():
-            DB_STATUS_NOTE = f"Connected to Supabase PostgreSQL ({parsed_host})."
+            DB_STATUS_NOTE = f"Connected to Supabase PostgreSQL ({_sanitize_db_url(DB_URL)})."
         else:
-            DB_STATUS_NOTE = f"Connected to PostgreSQL ({parsed_host})."
+            DB_STATUS_NOTE = f"Connected to PostgreSQL ({_sanitize_db_url(DB_URL)})."
+elif IS_VERCEL:
+    raise RuntimeError(
+        "DATABASE_URL is missing or invalid on Vercel. Set DATABASE_URL to your Supabase PostgreSQL URI."
+    )
 
 
 def utc_now_str() -> str:
@@ -470,20 +493,17 @@ def _seed_default_keywords():
 
 def init_db():
     """Initialize schema and seed default keyword rules."""
-    global USE_POSTGRES, DB_ENGINE, DB_STATUS_NOTE
     if USE_POSTGRES:
         try:
+            print(f"[DB] Connecting to PostgreSQL: {_sanitize_db_url(DB_URL)}")
             _init_postgres_schema()
             _seed_default_keywords()
             print(f"[DB] {DB_STATUS_NOTE}")
             return
         except Exception as e:
             err_msg = str(e)
-            print(f"[DB WARNING] Failed to connect to PostgreSQL: {err_msg}")
-            print("[DB WARNING] Falling back to local SQLite (database.db) so the app can start.")
-            USE_POSTGRES = False
-            DB_ENGINE = "sqlite"
-            DB_STATUS_NOTE = f"PostgreSQL connection failed ({err_msg[:120]}); running on local SQLite fallback."
+            print(f"[DB ERROR] PostgreSQL connection/init failed ({_sanitize_db_url(DB_URL)}): {err_msg}")
+            raise RuntimeError(f"PostgreSQL connection failed: {err_msg}") from e
 
     _init_sqlite_schema()
     _seed_default_keywords()
