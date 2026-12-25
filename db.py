@@ -38,7 +38,7 @@ except Exception:
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_SQLITE_PATH = os.path.join(BASE_DIR, "database.db")
+DEFAULT_SQLITE_PATH = "/tmp/database.db" if os.environ.get("VERCEL") else os.path.join(BASE_DIR, "database.db")
 
 DEFAULT_KEYWORDS = [
     ("action item", "Action item noted. I'll add that to your tracker.", "action"),
